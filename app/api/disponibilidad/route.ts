@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { calcularNoDisponibles } from "@/lib/reservas/calcularNoDisponibles";
+import { comprobarRateLimit } from "@/lib/security/rateLimit";
 
 export async function GET(request: Request) {
   try {
@@ -34,7 +35,33 @@ export async function GET(request: Request) {
       );
     }
 
-    const supabase = createSupabaseAdmin();
+// RATE LIMIT
+
+const rateLimit = await comprobarRateLimit(
+  request,
+  {
+    ruta: "disponibilidad",
+    limite: 60,
+    ventanaSegundos: 60,
+  }
+);
+
+if (!rateLimit.permitido) {
+  return NextResponse.json(
+    {
+      error:
+        "Demasiadas consultas de disponibilidad. Esperá un momento e intentá nuevamente.",
+    },
+    {
+      status: 429,
+      headers: {
+        "Retry-After": String(rateLimit.retryAfter),
+      },
+    }
+  );
+}
+
+const supabase = createSupabaseAdmin();
 
     // OBTENER ESPACIOS ACTIVOS
 

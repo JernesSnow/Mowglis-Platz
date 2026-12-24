@@ -4,6 +4,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { enviarConfirmacionReserva } from "@/lib/email/enviarConfirmacionReserva";
 import { enviarAvisoAdministrador } from "@/lib/email/enviarAvisoAdministrador";
 import { calcularNoDisponibles } from "@/lib/reservas/calcularNoDisponibles";
+import { comprobarRateLimit } from "@/lib/security/rateLimit";
 
 type ReservaBody = {
   espacio_id?: number;
@@ -75,13 +76,39 @@ export async function POST(request: Request) {
     }
 
     if (!nombre || !correo) {
-      return NextResponse.json(
-        { error: "Nombre y correo son obligatorios." },
-        { status: 400 }
-      );
-    }
+    return NextResponse.json(
+    { error: "Nombre y correo son obligatorios." },
+    { status: 400 }
+  );
+}
 
-    const supabase = createSupabaseAdmin();
+// RATE LIMIT
+
+const rateLimit = await comprobarRateLimit(
+  request,
+  {
+    ruta: "crear-reserva",
+    limite: 5,
+    ventanaSegundos: 600,
+  }
+);
+
+if (!rateLimit.permitido) {
+  return NextResponse.json(
+    {
+      error:
+        "Se realizaron demasiados intentos de reservación. Esperá unos minutos e intentá nuevamente.",
+    },
+    {
+      status: 429,
+      headers: {
+        "Retry-After": String(rateLimit.retryAfter),
+      },
+    }
+  );
+}
+
+const supabase = createSupabaseAdmin();
 
     // OBTENER ESPACIO
 
